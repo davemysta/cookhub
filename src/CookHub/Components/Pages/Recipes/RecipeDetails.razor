@@ -24,7 +24,8 @@ else
     <div class="d-flex align-center flex-wrap gap-2 mb-4">
         <MudText Typo="Typo.h4">@_recipe.Title</MudText>
         <MudSpacer />
-        <MudButton Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.SoupKitchen" OnClick="EnterCookingModeAsync">Cooking Mode</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.SoupKitchen" OnClick="EnterCookingModeAsync"
+                   Class="cooking-mode-start">Cooking Mode</MudButton>
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.EventAvailable" OnClick="AddToPlanAsync">Add to meal plan</MudButton>
         <MudButton Href="@($"recipes/{Id}/edit")" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Edit">Edit</MudButton>
         <MudTooltip Text="Delete recipe">
@@ -76,6 +77,26 @@ else
                     </MudText>
                 }
             </MudPaper>
+
+            @* Not part of cooking mode. *@
+            @if (!_cooking && _recipe.RelatedRecipes.Count > 0)
+            {
+                <MudPaper Outlined="true" Class="pa-4 mt-4">
+                    <div class="d-flex align-center gap-2 mb-2">
+                        <MudIcon Icon="@Icons.Material.Filled.Link" Color="Color.Primary" Size="Size.Small" />
+                        <MudText Typo="Typo.h6">Related recipes</MudText>
+                    </div>
+                    <div class="d-flex flex-column gap-1">
+                        @foreach (var related in _recipe.RelatedRecipes)
+                        {
+                            <MudLink Href="@($"recipes/{related.Id}")" Target="_blank" rel="noopener" Class="d-inline-flex align-center gap-1">
+                                @related.Name
+                                <MudIcon Icon="@Icons.Material.Filled.OpenInNew" Size="Size.Small" aria-label="(opens in a new tab)" />
+                            </MudLink>
+                        }
+                    </div>
+                </MudPaper>
+            }
         </MudItem>
 
         <MudItem xs="12" md="7">
@@ -115,10 +136,11 @@ else
                 }
                 @if (_wakeLockSupported)
                 {
-                    <MudTooltip Text="@(_screenAwake ? "The screen will stay on" : "Couldn't keep the screen on; it may turn off as usual")">
-                        <MudIcon Icon="@(_screenAwake ? Icons.Material.Filled.LightMode : Icons.Material.Outlined.Bedtime)"
-                                 Color="@(_screenAwake ? Color.Warning : Color.Default)" Size="Size.Small" Class="mx-1"
-                                 aria-label="@(_screenAwake ? "Screen stays on" : "Screen may turn off")" />
+                    <MudTooltip Text="@(_screenAwake ? "The screen will stay on" : "Couldn't keep the screen on; it may turn off as usual. Tap to try again.")">
+                        <MudIconButton Icon="@(_screenAwake ? Icons.Material.Filled.LightMode : Icons.Material.Outlined.Bedtime)"
+                                       Color="@(_screenAwake ? Color.Warning : Color.Default)" Size="Size.Small"
+                                       aria-label="@(_screenAwake ? "Screen stays on" : "Screen may turn off; tap to try keeping it on")"
+                                       OnClick="RetryKeepAwakeAsync" />
                     </MudTooltip>
                 }
                 @if (_fullscreenSupported)
@@ -313,14 +335,41 @@ else
         }
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            // Loaded up front so the browser can catch the tap on Cooking Mode itself: full screen and
+            // keeping the screen on are only allowed during a tap, and it's over by the time the server answers.
+            try
+            {
+                await LoadCookingModuleAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+
+    private async Task<IJSObjectReference> LoadCookingModuleAsync()
+    {
+        if (_cookingModule is null)
+        {
+            _cookingModule = await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/Recipes/RecipeDetails.razor.js");
+            await _cookingModule.InvokeVoidAsync("init");
+        }
+
+        return _cookingModule;
+    }
+
     private async Task EnterCookingModeAsync()
     {
         _cooking = true;
         try
         {
-            _cookingModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/Recipes/RecipeDetails.razor.js");
+            await LoadCookingModuleAsync();
             _selfRef ??= DotNetObjectReference.Create(this);
-            var state = await _cookingModule.InvokeAsync<CookingModeState>("enter", _selfRef);
+            var state = await _cookingModule!.InvokeAsync<CookingModeState>("enter", _selfRef);
             _fullscreenSupported = state.FullscreenSupported;
             _fullscreen = state.Fullscreen;
             _wakeLockSupported = state.WakeLockSupported;
@@ -355,6 +404,20 @@ else
             try
             {
                 _fullscreen = await _cookingModule.InvokeAsync<bool>("setFullscreen", !_fullscreen);
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+
+    private async Task RetryKeepAwakeAsync()
+    {
+        if (_cookingModule is not null)
+        {
+            try
+            {
+                _screenAwake = await _cookingModule.InvokeAsync<bool>("retryKeepAwake");
             }
             catch (JSDisconnectedException)
             {

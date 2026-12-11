@@ -377,4 +377,94 @@ public class RecipeServiceTests
 
         Assert.Equal(["All", "Half"], suggestions.Select(s => s.Title));
     }
+    [Fact]
+    public async Task Related_recipes_are_saved_in_order_and_shown_on_the_recipe()
+    {
+        using var db = new TestDb();
+        var app = db.As(db.AddUser("Dave"));
+        var salsa = await app.AddRecipeAsync("Salsa", ["tomato"]);
+        var guacamole = await app.AddRecipeAsync("Guacamole", ["avocado"]);
+        var tacos = await app.AddRecipeAsync("Tacos", ["tortillas"]);
+
+        var model = (await app.Recipes.GetForEditAsync(tacos))!;
+        model.RelatedRecipes = [new(guacamole, "Guacamole"), new(salsa, "Salsa"), new(salsa, "Salsa"), new(tacos, "Tacos")];
+        await app.Recipes.SaveAsync(model);
+
+        var related = (await app.Recipes.GetAsync(tacos))!.RelatedRecipes;
+        Assert.Equal([guacamole, salsa], related.Select(r => r.Id));
+        Assert.Equal(["Guacamole", "Salsa"], related.Select(r => r.Name));
+        // Links show on both recipes.
+        Assert.Equal([tacos], (await app.Recipes.GetAsync(salsa))!.RelatedRecipes.Select(r => r.Id));
+        Assert.Equal([tacos], (await app.Recipes.GetAsync(guacamole))!.RelatedRecipes.Select(r => r.Id));
+
+        var edit = (await app.Recipes.GetForEditAsync(tacos))!;
+        edit.RelatedRecipes.RemoveAt(0);
+        await app.Recipes.SaveAsync(edit);
+        Assert.Equal([salsa], (await app.Recipes.GetAsync(tacos))!.RelatedRecipes.Select(r => r.Id));
+    }
+
+    [Fact]
+    public async Task Removing_a_related_recipe_from_the_other_recipe_removes_it_from_both()
+    {
+        using var db = new TestDb();
+        var app = db.As(db.AddUser("Dave"));
+        var salsa = await app.AddRecipeAsync("Salsa", ["tomato"]);
+        var chips = await app.AddRecipeAsync("Chips", ["corn"]);
+        var tacos = await app.AddRecipeAsync("Tacos", ["tortillas"]);
+        var model = (await app.Recipes.GetForEditAsync(tacos))!;
+        model.RelatedRecipes = [new(salsa, "Salsa")];
+        await app.Recipes.SaveAsync(model);
+
+        // Salsa's edit page shows Tacos (added from Tacos); keep it, add Chips, then save.
+        var salsaModel = (await app.Recipes.GetForEditAsync(salsa))!;
+        Assert.Equal([tacos], salsaModel.RelatedRecipes.Select(r => r.Id));
+        salsaModel.RelatedRecipes.Add(new(chips, "Chips"));
+        await app.Recipes.SaveAsync(salsaModel);
+        Assert.Equal([tacos, chips], (await app.Recipes.GetAsync(salsa))!.RelatedRecipes.Select(r => r.Id));
+        Assert.Equal([salsa], (await app.Recipes.GetAsync(tacos))!.RelatedRecipes.Select(r => r.Id));
+
+        // Now remove Tacos from Salsa: it goes from both pages.
+        salsaModel = (await app.Recipes.GetForEditAsync(salsa))!;
+        salsaModel.RelatedRecipes.RemoveAll(r => r.Id == tacos);
+        await app.Recipes.SaveAsync(salsaModel);
+        Assert.Equal([chips], (await app.Recipes.GetAsync(salsa))!.RelatedRecipes.Select(r => r.Id));
+        Assert.Empty((await app.Recipes.GetAsync(tacos))!.RelatedRecipes);
+        Assert.Equal([salsa], (await app.Recipes.GetAsync(chips))!.RelatedRecipes.Select(r => r.Id));
+    }
+
+    [Fact]
+    public async Task Related_recipes_must_be_your_own()
+    {
+        using var db = new TestDb();
+        var dave = db.As(db.AddUser("Dave"));
+        var sam = db.As(db.AddUser("Sam"));
+        var samsRecipe = await sam.AddRecipeAsync("Sam's chili", ["beans"]);
+        var tacos = await dave.AddRecipeAsync("Tacos", ["tortillas"]);
+
+        var model = (await dave.Recipes.GetForEditAsync(tacos))!;
+        model.RelatedRecipes = [new(samsRecipe, "Sam's chili")];
+        await dave.Recipes.SaveAsync(model);
+
+        Assert.Empty((await dave.Recipes.GetAsync(tacos))!.RelatedRecipes);
+    }
+
+    [Fact]
+    public async Task Deleting_a_recipe_removes_it_from_other_recipes_related_recipes()
+    {
+        using var db = new TestDb();
+        var app = db.As(db.AddUser("Dave"));
+        var salsa = await app.AddRecipeAsync("Salsa", ["tomato"]);
+        var tacos = await app.AddRecipeAsync("Tacos", ["tortillas"]);
+        var model = (await app.Recipes.GetForEditAsync(tacos))!;
+        model.RelatedRecipes = [new(salsa, "Salsa")];
+        await app.Recipes.SaveAsync(model);
+        var salsaModel = (await app.Recipes.GetForEditAsync(salsa))!;
+        salsaModel.RelatedRecipes = [new(tacos, "Tacos")];
+        await app.Recipes.SaveAsync(salsaModel);
+
+        await app.Recipes.DeleteAsync(salsa);
+
+        Assert.Null(await app.Recipes.GetAsync(salsa));
+        Assert.Empty((await app.Recipes.GetAsync(tacos))!.RelatedRecipes);
+    }
 }

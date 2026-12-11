@@ -209,6 +209,31 @@ else
             </MudPaper>
 
             <MudPaper Outlined="true" Class="pa-4 mb-4">
+                <MudText Typo="Typo.h6" Class="mb-2">Related recipes</MudText>
+                <LookupAutocomplete ClearAfterSelect="true" OnSelected="AddRelatedRecipe" Placeholder="Search recipes by name"
+                                    Search="SearchRelatedRecipesAsync" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                @if (_model.RelatedRecipes.Count > 0)
+                {
+                    <MudList T="string" Dense="true" Class="mt-2" Gutters="false">
+                        @foreach (var related in _model.RelatedRecipes)
+                        {
+                            <MudListItem T="string" @key="related.Id">
+                                <div class="d-flex align-center gap-1">
+                                    <MudIcon Icon="@Icons.Material.Filled.Link" Size="Size.Small" Color="Color.Primary" />
+                                    <MudText Typo="Typo.body2" Class="flex-grow-1">@related.Name</MudText>
+                                    <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" aria-label="@($"Remove {related.Name}")"
+                                                   OnClick="@(() => _model.RelatedRecipes.Remove(related))" />
+                                </div>
+                            </MudListItem>
+                        }
+                    </MudList>
+                }
+                <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-1">
+                    Shown on this recipe's page and on each related recipe's page; each link opens in a new tab.
+                </MudText>
+            </MudPaper>
+
+            <MudPaper Outlined="true" Class="pa-4 mb-4">
                 <div class="d-flex align-center gap-2 mb-1">
                     <MudIcon Icon="@Icons.Material.Filled.Favorite" Color="Color.Error" Size="Size.Small" />
                     <MudText Typo="Typo.h6">Liked by</MudText>
@@ -304,6 +329,23 @@ else
         if (_model!.Tags.All(t => t.Id != tag.Id))
         {
             _model.Tags.Add(tag);
+        }
+    }
+
+    // Every recipe but this one and those already added.
+    private async Task<IReadOnlyList<LookupItem>> SearchRelatedRecipesAsync(string? text, CancellationToken cancellationToken)
+    {
+        var results = await Recipes.SearchTitlesAsync(text, cancellationToken);
+        return results
+            .Where(r => r.Id != Id && _model!.RelatedRecipes.All(added => added.Id != r.Id))
+            .ToList();
+    }
+
+    private void AddRelatedRecipe(LookupItem recipe)
+    {
+        if (recipe.Id != Id && _model!.RelatedRecipes.All(r => r.Id != recipe.Id))
+        {
+            _model.RelatedRecipes.Add(recipe);
         }
     }
 

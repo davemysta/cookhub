@@ -135,6 +135,29 @@
 html.cooking-mode-open,
 html.cooking-mode-open body {
     overflow: hidden;
+    /* Stops the page bouncing behind cooking mode, which on an iPad can pull it out of full screen. */
+    overscroll-behavior: none;
+}
+
+/* Drags on the bar, the panel headings and the photo don't scroll anything, so they're ignored
+   (on an iPad they would otherwise pull the page out of full screen). */
+.cooking-bar,
+.cooking-panel-header,
+.cooking-video-slot {
+    touch-action: none;
+}
+
+/* The tiny silent video that keeps the screen on where the wake lock can't (see RecipeDetails.razor.js).
+   Safari pauses videos it thinks are out of sight, so it's kept barely on screen rather than hidden. */
+.keep-awake-video {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    width: 2px;
+    height: 2px;
+    opacity: 0.01;
+    pointer-events: none;
+    z-index: 1352;
 }
 
 .cooking-mode {
@@ -220,6 +243,8 @@ html.cooking-mode-open body {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
     padding: 8px 16px;
 }
 
