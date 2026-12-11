@@ -302,6 +302,24 @@ namespace CookHub.Data.Migrations
                     b.ToTable("RecipeIngredients");
                 });
 
+            modelBuilder.Entity("CookHub.Data.Entities.RecipeRelation", b =>
+                {
+                    b.Property<int>("RecipeId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RelatedRecipeId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.HasKey("RecipeId", "RelatedRecipeId");
+
+                    b.HasIndex("RelatedRecipeId");
+
+                    b.ToTable("RecipeRelations");
+                });
+
             modelBuilder.Entity("CookHub.Data.Entities.RecipeStep", b =>
                 {
                     b.Property<int>("Id")
@@ -660,6 +678,25 @@ namespace CookHub.Data.Migrations
                     b.Navigation("Recipe");
                 });
 
+            modelBuilder.Entity("CookHub.Data.Entities.RecipeRelation", b =>
+                {
+                    b.HasOne("CookHub.Data.Entities.Recipe", "Recipe")
+                        .WithMany("RelatedRecipes")
+                        .HasForeignKey("RecipeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CookHub.Data.Entities.Recipe", "RelatedRecipe")
+                        .WithMany()
+                        .HasForeignKey("RelatedRecipeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Recipe");
+
+                    b.Navigation("RelatedRecipe");
+                });
+
             modelBuilder.Entity("CookHub.Data.Entities.RecipeStep", b =>
                 {
                     b.HasOne("CookHub.Data.Entities.Recipe", "Recipe")
@@ -813,6 +850,8 @@ namespace CookHub.Data.Migrations
                     b.Navigation("Ingredients");
 
                     b.Navigation("MealPlanEntries");
+
+                    b.Navigation("RelatedRecipes");
 
                     b.Navigation("Steps");
                 });

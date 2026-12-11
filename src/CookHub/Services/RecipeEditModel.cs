@@ -13,6 +13,9 @@ public sealed class RecipeEditModel
     public List<StepRow> Steps { get; set; } = [];
     public HashSet<int?> LikedBy { get; set; } = [];
 
+    // Other recipes to link to from this one's page, in the order they were added.
+    public List<LookupItem> RelatedRecipes { get; set; } = [];
+
     // Current image, if any, for display while editing.
     public string? ExistingImageUrl { get; set; }
 

@@ -14,6 +14,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<Tag> Tags => Set<Tag>();
     public DbSet<FamilyMember> FamilyMembers => Set<FamilyMember>();
     public DbSet<RecipeFamilyLike> RecipeFamilyLikes => Set<RecipeFamilyLike>();
+    public DbSet<RecipeRelation> RecipeRelations => Set<RecipeRelation>();
     public DbSet<IngredientOnHand> IngredientsOnHand => Set<IngredientOnHand>();
     public DbSet<MealPlanEntry> MealPlanEntries => Set<MealPlanEntry>();
     public DbSet<ShoppingListItem> ShoppingListItems => Set<ShoppingListItem>();
@@ -86,6 +87,16 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             // SQL Server rejects a second cascade path from the user (user -> family member -> like).
             // FamilyService deletes a member's likes itself before deleting the member.
             b.HasOne(l => l.FamilyMember).WithMany(f => f.Likes).HasForeignKey(l => l.FamilyMemberId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        builder.Entity<RecipeRelation>(b =>
+        {
+            b.HasKey(r => new { r.RecipeId, r.RelatedRecipeId });
+            b.HasOne(r => r.Recipe).WithMany(r => r.RelatedRecipes).HasForeignKey(r => r.RecipeId).OnDelete(DeleteBehavior.Cascade);
+            // SQL Server rejects a second cascade path from Recipes. RecipeService.DeleteAsync removes the
+            // links pointing at a recipe itself before deleting it.
+            b.HasOne(r => r.RelatedRecipe).WithMany().HasForeignKey(r => r.RelatedRecipeId).OnDelete(DeleteBehavior.NoAction);
+            b.HasIndex(r => r.RelatedRecipeId);
         });
 
         builder.Entity<IngredientOnHand>(b =>

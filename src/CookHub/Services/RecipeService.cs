@@ -117,6 +117,7 @@ public sealed class RecipeService(IDbContextFactory<ApplicationDbContext> dbFact
             .Include(r => r.Steps)
             .Include(r => r.Tags)
             .Include(r => r.FamilyLikes)
+            .Include(r => r.RelatedRecipes).ThenInclude(r => r.RelatedRecipe)
             .FirstOrDefaultAsync(r => r.Id == id && r.OwnerId == userId);
         if (recipe is null)
         {
@@ -131,6 +132,19 @@ public sealed class RecipeService(IDbContextFactory<ApplicationDbContext> dbFact
             .ToListAsync()).ToHashSet();
         var people = await FamilyService.GetPeopleAsync(db, userId);
         var likedMemberIds = recipe.FamilyLikes.Select(l => l.FamilyMemberId).ToHashSet();
+
+        // Related recipes show on both pages: the ones added on this recipe (in the order added), then
+        // the recipes that added this one, by title.
+        var linkedHere = recipe.RelatedRecipes
+            .OrderBy(r => r.SortOrder)
+            .Select(r => new LookupItem(r.RelatedRecipeId, r.RelatedRecipe!.Title))
+            .ToList();
+        var linkedThere = await db.RecipeRelations
+            .Where(r => r.RelatedRecipeId == id && r.Recipe!.OwnerId == userId)
+            .OrderBy(r => r.Recipe!.Title)
+            .Select(r => new LookupItem(r.RecipeId, r.Recipe!.Title))
+            .ToListAsync();
+        var related = linkedHere.Concat(linkedThere).DistinctBy(r => r.Id).ToList();
 
         return new RecipeDetailsModel(
             recipe.Id,
@@ -147,6 +161,7 @@ public sealed class RecipeService(IDbContextFactory<ApplicationDbContext> dbFact
             people
                 .Select(p => new LikedByEntry(p, p.IsMe ? recipe.LikedByOwner : likedMemberIds.Contains(p.FamilyMemberId!.Value)))
                 .ToList(),
+            related,
             recipe.CreatedUtc,
             recipe.UpdatedUtc);
     }
@@ -178,6 +193,7 @@ public sealed class RecipeService(IDbContextFactory<ApplicationDbContext> dbFact
                 .Select(s => new RecipeEditModel.StepRow { Instruction = s.Instruction, VideoTime = StepTime.Format(s.VideoSeconds) })
                 .ToList(),
             LikedBy = details.LikedBy.Where(l => l.Liked).Select(l => l.Person.FamilyMemberId).ToHashSet(),
+            RelatedRecipes = details.RelatedRecipes.ToList(),
             ExistingImageUrl = details.ImageUrl == ImageUrls.Placeholder ? null : details.ImageUrl,
         };
     }
@@ -209,6 +225,7 @@ public sealed class RecipeService(IDbContextFactory<ApplicationDbContext> dbFact
                 .Include(r => r.Steps)
                 .Include(r => r.Tags)
                 .Include(r => r.FamilyLikes)
+                .Include(r => r.RelatedRecipes)
                 .Include(r => r.Image)
                 .FirstOrDefaultAsync(r => r.Id == model.Id && r.OwnerId == userId)
                 ?? throw new InvalidOperationException("That recipe no longer exists.");
@@ -257,6 +274,26 @@ public sealed class RecipeService(IDbContextFactory<ApplicationDbContext> dbFact
             recipe.FamilyLikes.Add(new RecipeFamilyLike { FamilyMemberId = memberId });
         }
 
+        // Only the owner's other recipes can be related; anything else (or a repeat) is dropped.
+        var relatedIds = model.RelatedRecipes.Select(r => r.Id).Where(id => id != model.Id).Distinct().ToList();
+        var validRelatedIds = (await db.Recipes
+            .Where(r => r.OwnerId == userId && relatedIds.Contains(r.Id))
+            .Select(r => r.Id)
+            .ToListAsync()).ToHashSet();
+        db.RecipeRelations.RemoveRange(recipe.RelatedRecipes);
+        // A link shows on both recipes, so removing one here also removes it where it was added from the other recipe.
+        if (model.Id != 0)
+        {
+            db.RecipeRelations.RemoveRange(await db.RecipeRelations
+                .Where(r => r.RelatedRecipeId == recipe.Id && !validRelatedIds.Contains(r.RecipeId))
+                .ToListAsync());
+        }
+
+        recipe.RelatedRecipes = relatedIds
+            .Where(validRelatedIds.Contains)
+            .Select((id, index) => new RecipeRelation { RelatedRecipeId = id, SortOrder = index })
+            .ToList();
+
         if (model.NewImageData is { Length: > 0 })
         {
             recipe.Image ??= new RecipeImage();
@@ -276,7 +313,9 @@ public sealed class RecipeService(IDbContextFactory<ApplicationDbContext> dbFact
     {
         var userId = await currentUser.GetUserIdAsync();
         await using var db = await dbFactory.CreateDbContextAsync();
-        // Ingredients, steps, tag links, likes, the image and meal plan entries cascade.
+        // Links to this recipe from other recipes' "Related recipes" don't cascade, so they go first.
+        await db.RecipeRelations.Where(r => r.RelatedRecipeId == id && r.RelatedRecipe!.OwnerId == userId).ExecuteDeleteAsync();
+        // Ingredients, steps, tag links, likes, its own related-recipe links, the image and meal plan entries cascade.
         await db.Recipes.Where(r => r.Id == id && r.OwnerId == userId).ExecuteDeleteAsync();
     }
 

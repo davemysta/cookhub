@@ -31,4 +31,7 @@ public class Recipe
     public List<Tag> Tags { get; set; } = [];
     public List<RecipeFamilyLike> FamilyLikes { get; set; } = [];
     public List<MealPlanEntry> MealPlanEntries { get; set; } = [];
+
+    // Other recipes shown as "Related recipes" on this one's page.
+    public List<RecipeRelation> RelatedRecipes { get; set; } = [];
 }

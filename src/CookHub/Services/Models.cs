@@ -94,6 +94,7 @@ public sealed record RecipeDetailsModel(
     IReadOnlyList<RecipeIngredientLine> Ingredients,
     IReadOnlyList<RecipeStepLine> Steps,
     IReadOnlyList<LikedByEntry> LikedBy,
+    IReadOnlyList<LookupItem> RelatedRecipes,
     DateTime CreatedUtc,
     DateTime UpdatedUtc);
 
