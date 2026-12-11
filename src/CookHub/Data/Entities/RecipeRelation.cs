@@ -1,7 +1,7 @@
 namespace CookHub.Data.Entities;
 
 // A link from a recipe to another of the same owner's recipes, shown as "Related recipes" on its page.
-// Links go one way: relating A to B shows B on A's page, not A on B's.
+// Links show both ways: relating A to B shows B on A's page and A on B's. Only one row is needed.
 public class RecipeRelation
 {
     public int RecipeId { get; set; }

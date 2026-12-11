@@ -27,7 +27,7 @@ Built with ASP.NET Core Blazor Server (.NET 10), MudBlazor 9, EF Core 10 and SQL
   - Each ingredient line is an *ingredient* with an optional *amount* and optional *preparation*, e.g. `1 cup` · `carrot` · `diced`, or just `salt`.
   - Ingredients and tags are looked up by name. If a name doesn't exist yet, the autocomplete offers **Add "…"**, which saves it so it can be picked next time.
   - "Liked by" lists you and your family members as checkboxes, on both the edit page and the recipe page.
-  - **Related recipes**: on the edit page, search your recipes by name and pick one to link it. The recipe page lists them, and each opens in a new tab. Links go one way (relating Tacos to Salsa shows Salsa on Tacos' page only), and deleting a recipe removes it from other recipes' lists.
+  - **Related recipes**: on the edit page, search your recipes by name and pick one to link it. The recipe page lists them, and each opens in a new tab. A link shows on both recipes: relating Salsa to Tacos also lists Tacos on Salsa's page, and removing it from either recipe removes it from both. Deleting a recipe removes it from other recipes' lists.
 - **Convert from JSON**: on the **New recipe** page, open the **Convert from JSON** section, paste a recipe as JSON and choose **Convert JSON** to fill in the form. Check it over, then save ([see below](#adding-a-recipe-from-json)).
 - **Recipe list**: card or list view, search (title, description, tag or ingredient), filters for tags and "Liked by", sorting by title, newest or **most ingredients on hand**, and 50 recipes per page.
 - **Family**: add, rename and remove family members.

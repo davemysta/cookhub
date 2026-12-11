@@ -393,13 +393,43 @@ public class RecipeServiceTests
         var related = (await app.Recipes.GetAsync(tacos))!.RelatedRecipes;
         Assert.Equal([guacamole, salsa], related.Select(r => r.Id));
         Assert.Equal(["Guacamole", "Salsa"], related.Select(r => r.Name));
-        // Links go one way.
-        Assert.Empty((await app.Recipes.GetAsync(salsa))!.RelatedRecipes);
+        // Links show on both recipes.
+        Assert.Equal([tacos], (await app.Recipes.GetAsync(salsa))!.RelatedRecipes.Select(r => r.Id));
+        Assert.Equal([tacos], (await app.Recipes.GetAsync(guacamole))!.RelatedRecipes.Select(r => r.Id));
 
         var edit = (await app.Recipes.GetForEditAsync(tacos))!;
         edit.RelatedRecipes.RemoveAt(0);
         await app.Recipes.SaveAsync(edit);
         Assert.Equal([salsa], (await app.Recipes.GetAsync(tacos))!.RelatedRecipes.Select(r => r.Id));
+    }
+
+    [Fact]
+    public async Task Removing_a_related_recipe_from_the_other_recipe_removes_it_from_both()
+    {
+        using var db = new TestDb();
+        var app = db.As(db.AddUser("Dave"));
+        var salsa = await app.AddRecipeAsync("Salsa", ["tomato"]);
+        var chips = await app.AddRecipeAsync("Chips", ["corn"]);
+        var tacos = await app.AddRecipeAsync("Tacos", ["tortillas"]);
+        var model = (await app.Recipes.GetForEditAsync(tacos))!;
+        model.RelatedRecipes = [new(salsa, "Salsa")];
+        await app.Recipes.SaveAsync(model);
+
+        // Salsa's edit page shows Tacos (added from Tacos); keep it, add Chips, then save.
+        var salsaModel = (await app.Recipes.GetForEditAsync(salsa))!;
+        Assert.Equal([tacos], salsaModel.RelatedRecipes.Select(r => r.Id));
+        salsaModel.RelatedRecipes.Add(new(chips, "Chips"));
+        await app.Recipes.SaveAsync(salsaModel);
+        Assert.Equal([tacos, chips], (await app.Recipes.GetAsync(salsa))!.RelatedRecipes.Select(r => r.Id));
+        Assert.Equal([salsa], (await app.Recipes.GetAsync(tacos))!.RelatedRecipes.Select(r => r.Id));
+
+        // Now remove Tacos from Salsa: it goes from both pages.
+        salsaModel = (await app.Recipes.GetForEditAsync(salsa))!;
+        salsaModel.RelatedRecipes.RemoveAll(r => r.Id == tacos);
+        await app.Recipes.SaveAsync(salsaModel);
+        Assert.Equal([chips], (await app.Recipes.GetAsync(salsa))!.RelatedRecipes.Select(r => r.Id));
+        Assert.Empty((await app.Recipes.GetAsync(tacos))!.RelatedRecipes);
+        Assert.Equal([salsa], (await app.Recipes.GetAsync(chips))!.RelatedRecipes.Select(r => r.Id));
     }
 
     [Fact]

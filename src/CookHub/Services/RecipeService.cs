@@ -133,6 +133,19 @@ public sealed class RecipeService(IDbContextFactory<ApplicationDbContext> dbFact
         var people = await FamilyService.GetPeopleAsync(db, userId);
         var likedMemberIds = recipe.FamilyLikes.Select(l => l.FamilyMemberId).ToHashSet();
 
+        // Related recipes show on both pages: the ones added on this recipe (in the order added), then
+        // the recipes that added this one, by title.
+        var linkedHere = recipe.RelatedRecipes
+            .OrderBy(r => r.SortOrder)
+            .Select(r => new LookupItem(r.RelatedRecipeId, r.RelatedRecipe!.Title))
+            .ToList();
+        var linkedThere = await db.RecipeRelations
+            .Where(r => r.RelatedRecipeId == id && r.Recipe!.OwnerId == userId)
+            .OrderBy(r => r.Recipe!.Title)
+            .Select(r => new LookupItem(r.RecipeId, r.Recipe!.Title))
+            .ToListAsync();
+        var related = linkedHere.Concat(linkedThere).DistinctBy(r => r.Id).ToList();
+
         return new RecipeDetailsModel(
             recipe.Id,
             recipe.Title,
@@ -148,10 +161,7 @@ public sealed class RecipeService(IDbContextFactory<ApplicationDbContext> dbFact
             people
                 .Select(p => new LikedByEntry(p, p.IsMe ? recipe.LikedByOwner : likedMemberIds.Contains(p.FamilyMemberId!.Value)))
                 .ToList(),
-            recipe.RelatedRecipes
-                .OrderBy(r => r.SortOrder)
-                .Select(r => new LookupItem(r.RelatedRecipeId, r.RelatedRecipe!.Title))
-                .ToList(),
+            related,
             recipe.CreatedUtc,
             recipe.UpdatedUtc);
     }
@@ -271,6 +281,14 @@ public sealed class RecipeService(IDbContextFactory<ApplicationDbContext> dbFact
             .Select(r => r.Id)
             .ToListAsync()).ToHashSet();
         db.RecipeRelations.RemoveRange(recipe.RelatedRecipes);
+        // A link shows on both recipes, so removing one here also removes it where it was added from the other recipe.
+        if (model.Id != 0)
+        {
+            db.RecipeRelations.RemoveRange(await db.RecipeRelations
+                .Where(r => r.RelatedRecipeId == recipe.Id && !validRelatedIds.Contains(r.RecipeId))
+                .ToListAsync());
+        }
+
         recipe.RelatedRecipes = relatedIds
             .Where(validRelatedIds.Contains)
             .Select((id, index) => new RecipeRelation { RelatedRecipeId = id, SortOrder = index })
